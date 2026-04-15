@@ -1,0 +1,3 @@
+[submodule "src/extern/CppUtil"]
+	path = src/extern/CppUtil
+	url = https://github.com/Hphone123/CppUtil.git
