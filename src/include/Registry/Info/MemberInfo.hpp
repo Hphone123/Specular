@@ -1,47 +1,30 @@
 #pragma once
 
-#include "Registry/Info/EnumInfo.hpp"
-#include "Registry/Info/PrimitiveTypes.hpp"
-#include "Registry/Info/TypeInfo.hpp"
+#include "Registry/Info/MemberTypeInfo.hpp"
+#include "Registry/Info/Reflection.hpp"
+#include "String.hpp"
+#include <new>
 
 namespace Specular
 {
-
-enum class MemberTypes
+struct MemberInfo : Reflection
 {
-  PRIMITIVE,
-  CLASS,
-  ENUM
-};
+  const char *    name;
+  bool            refelect = true;
+  MemberTypeInfo& type;
 
-struct MemberInfo
-{
-  char *      name;
-  MemberTypes typeType;
-  union MemberTypeInfo
-  {
-    PrimitiveTypes  primitive;
-    TypeInfo        structural;
-    EnumInfo        enumerated;
-
-    MemberTypeInfo();
-    ~MemberTypeInfo();
-  }                 type;
-
-  MemberInfo() {};
+  MemberInfo();
+  MemberInfo(const char * name, MemberTypeInfo& type);
   template<typename T>
   MemberInfo(const char * name);
   MemberInfo(const MemberInfo& other);
   MemberInfo& operator=(const MemberInfo& other);
+
+  CppUtil::String to_string() const override;
 };
 
-inline MemberInfo::MemberTypeInfo::MemberTypeInfo() :
-  primitive()
-{
-};
-
-inline MemberInfo::MemberTypeInfo::~MemberTypeInfo()
-{
-}
+bool operator!=(const MemberInfo& a, const MemberInfo& b);
 
 }
+
+#include "Registry/Info/TypeInfo.hpp"

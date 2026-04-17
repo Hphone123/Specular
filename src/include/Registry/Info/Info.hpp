@@ -1,248 +1,113 @@
 #pragma once
 
+#include "Registry/Core/Registry.hpp"
 #include "Registry/Info/MemberInfo.hpp"
+#include "Registry/Info/MemberTypeInfo.hpp"
+#include "Registry/Info/PrimitiveTypes.hpp"
+#include "Registry/Info/TemplateArgInfo.hpp"
+#include "Registry/Traits/Traits.hpp"
+#include <type_traits>
 
 namespace Specular
 {
 
-inline TypeInfo::TypeInfo() :
-  name(""),
-  reflected(false),
-  templateArgs(0),
-  members(2)
+template<typename T>
+MemberTypeInfo& resolve_type()
 {
-};
-
-inline TypeInfo::TypeInfo(const char * name) :
-  name(name),
-  reflected(true),
-  templateArgs(0),
-  members(2)
-{
-};
-
-inline TypeInfo::~TypeInfo()
-{
-}
-
-inline const bool operator==(const TypeInfo& a, const TypeInfo& b)
-{
-  return ((a.name == b.name) && (a.reflected == b.reflected) && (a.templateArgs == b.templateArgs) && (a.members == b.members));
-}
-
-inline const bool operator!=(const TypeInfo& a, const TypeInfo& b)
-{
-  return !(a == b);
-}
-
-inline MemberInfo::MemberInfo(const MemberInfo& other) :
-  name(other.name),
-  typeType(other.typeType)
-{
-  switch (typeType)
+  static MemberTypeInfo res = MemberTypeInfo();
+  if constexpr (std::is_void_v<T>)
   {
-    case MemberTypes::PRIMITIVE:
-      this->type.primitive = other.type.primitive;
-      break;
-    case MemberTypes::CLASS:
-      this->type.structural = other.type.structural;
-      break;
-    case MemberTypes::ENUM:
-      this->type.enumerated = other.type.enumerated;
+    return res;
+  }
+  else if constexpr (is_fixed_v<T>)
+  {
+    res.type_type = MemberTypes::FIXED;
+    if (!Registry::Primitives::Fixed::is_reflected<T>())
+    {
+      res.type.fixed = Registry::Primitives::Fixed::reflect<T>();
+    }
+    else
+    {
+      res.type.fixed = Registry::Primitives::Fixed::get<T>();
+    }
+    return res;
+  }
+  else if constexpr(std::is_integral_v<T>) 
+  {
+    res.type_type      = MemberTypes::PRIMITIVE;
+    res.type.primitive = primitive_v<T>;
+    return res;
+  }
+  else if constexpr (is_array_v<T>)
+  {
+    res.type_type = MemberTypes::ARRAY;
+    res.type.array = &resolve_type<array_base_t<T>>();
+    return res;
+  }
+  else
+  {
+    if (!Registry::Types::is_reflected<T>())
+      throw "Cannot use un-reflected type T!";
+    res.type_type = MemberTypes::CLASS;
+    res.type.structural = const_cast<TypeInfo *>(&Registry::Types::get<T>());
+    return res;
   }
 };
 
-inline MemberInfo& MemberInfo::operator=(const MemberInfo& other)
+template<typename T, T value>
+inline TypeInfo& TypeInfo::with_template_arg(const char * name)
 {
-  this->name = other.name;
-  this->typeType = other.typeType;
+  TemplateArgInfo arg;
+  arg.name = name;
+  arg.type = template_arg_type_v<T>;
 
-  switch (typeType)
-  {
-    case MemberTypes::PRIMITIVE:
-      this->type.primitive = other.type.primitive;
-      break;
-    case MemberTypes::CLASS:
-      this->type.structural = other.type.structural;
-      break;
-    case MemberTypes::ENUM:
-      this->type.enumerated = other.type.enumerated;
-  }
+  if constexpr (std::is_same_v<T, bool>)
+    arg.value._bool = value;
+  else if constexpr (std::is_same_v<T, uint8_t>)
+    arg.value._uint8 = value;
+  else if constexpr (std::is_same_v<T, uint16_t>)
+    arg.value._uint16 = value;
+  else if constexpr (std::is_same_v<T, uint32_t>)
+    arg.value._uint32 = value;
+  else if constexpr (std::is_same_v<T, uint64_t>)
+    arg.value._uint64 = value;
+  else if constexpr (std::is_same_v<T, int8_t>)
+    arg.value._int8 = value;
+  else if constexpr (std::is_same_v<T, int16_t>)
+    arg.value._int16 = value;
+  else if constexpr (std::is_same_v<T, int32_t>)
+    arg.value._int32 = value;
+  else if constexpr (std::is_same_v<T, int64_t>)
+    arg.value._int64 = value;
 
+  this->templateArgs.add(arg);
   return *this;
 }
 
-inline bool operator!=(const MemberInfo& a, const MemberInfo& b)
+template<typename T, typename type>
+inline TypeInfo& TypeInfo::with_template_arg(const char * name)
 {
-  if ((a.name != b.name) || (a.typeType != b.typeType))
-    return false;
+  static_assert(std::is_void_v<T>, "Type template arguments must use void as the marker type.");
 
-  switch (a.typeType)
-  {
-    case MemberTypes::PRIMITIVE:
-      return a.type.primitive == b.type.primitive;
-    case MemberTypes::CLASS:
-      return a.type.structural == b.type.structural;
-    case MemberTypes::ENUM:
-      return a.type.enumerated == b.type.enumerated;
-  }
-
-  return false;
+  TemplateArgInfo arg;
+  arg.name = name;
+  arg.type = TemplateArgTypes::_type;
+  arg.value._type = &resolve_type<type>();
+  this->templateArgs.add(arg);
+  return *this;
 }
 
-template<typename ...Args, typename>
-inline TypeInfo& TypeInfo::with_template_arg(Args&& ...args)
+template<typename T>
+inline TypeInfo& TypeInfo::with_member(const char * name)
 {
-  this->templateArgs.add(TemplateArgInfo(std::forward<Args>(args)...));
-  return *this;
-};
-
-template<typename... Args, typename>
-inline TypeInfo& TypeInfo::with_member(Args&& ...args)
-{
-  const auto member = MemberInfo(std::forward<Args>(args)...);
-  switch (member.typeType)
-  {
-    default:
-      break;
-    case MemberTypes::CLASS:
-      if (!member.type.structural.reflected)
-        throw "Cannot use un-reflected types in reflected types!";
-      break;
-    case MemberTypes::ENUM:
-      if (!member.type.enumerated.reflected)
-        throw "Cannot use un-reflected enums in reflected types!";
-      break;
-  }
+  MemberInfo member(name, resolve_type<T>());
   this->members.add(member);
   return *this;
 }
 
 template<typename T>
 inline MemberInfo::MemberInfo(const char * name) :
-  name(const_cast<char *>(name))
-{
-  if constexpr (std::is_same_v<T, bool>)
-  {
-    this->typeType = MemberTypes::PRIMITIVE;
-    this->type.primitive = PrimitiveTypes::_bool;
-  }
-  else if constexpr (std::is_same_v<T, uint8_t>)
-  {
-    this->typeType = MemberTypes::PRIMITIVE;
-    this->type.primitive = PrimitiveTypes::_uint8;
-  }
-  else if constexpr (std::is_same_v<T, uint16_t>)
-  {
-    this->typeType = MemberTypes::PRIMITIVE;
-    this->type.primitive = PrimitiveTypes::_uint16;
-  }
-  else if constexpr (std::is_same_v<T, uint32_t>)
-  {
-    this->typeType = MemberTypes::PRIMITIVE;
-    this->type.primitive = PrimitiveTypes::_uint32;
-  }
-  else if constexpr (std::is_same_v<T, uint64_t>)
-  {
-    this->typeType = MemberTypes::PRIMITIVE;
-    this->type.primitive = PrimitiveTypes::_uint64;
-  }
-  else if constexpr (std::is_same_v<T, int8_t>)
-  {
-    this->typeType = MemberTypes::PRIMITIVE;
-    this->type.primitive = PrimitiveTypes::_int8;
-  }
-  else if constexpr (std::is_same_v<T, int16_t>)
-  {
-    this->typeType = MemberTypes::PRIMITIVE;
-    this->type.primitive = PrimitiveTypes::_int16;
-  }
-  else if constexpr (std::is_same_v<T, int32_t>)
-  {
-    this->typeType = MemberTypes::PRIMITIVE;
-    this->type.primitive = PrimitiveTypes::_int32;
-  }
-  else if constexpr (std::is_same_v<T, int64_t>)
-  {
-    this->typeType = MemberTypes::PRIMITIVE;
-    this->type.primitive = PrimitiveTypes::_int64;
-  }
-  else if constexpr (std::is_same_v<T, const char *> || std::is_same_v<T, char *>)
-  {
-    this->typeType = MemberTypes::PRIMITIVE;
-    this->type.primitive = PrimitiveTypes::_string;
-  }
-  else
-  {
-    this->typeType = MemberTypes::CLASS;
-    this->type.structural = TypeInfo();
-  }
-}
-
-template<typename T>
-inline TypeInfo& TypeInfo::with_member(const char * name)
-{
-  MemberInfo member;
-  member.name = const_cast<char *>(name);
-
-  if constexpr (std::is_same_v<T, bool>)
-  {
-    member.typeType = MemberTypes::PRIMITIVE;
-    member.type.primitive = PrimitiveTypes::_bool;
-  }
-  else if constexpr (std::is_same_v<T, uint8_t>)
-  {
-    member.typeType = MemberTypes::PRIMITIVE;
-    member.type.primitive = PrimitiveTypes::_uint8;
-  }
-  else if constexpr (std::is_same_v<T, uint16_t>)
-  {
-    member.typeType = MemberTypes::PRIMITIVE;
-    member.type.primitive = PrimitiveTypes::_uint16;
-  }
-  else if constexpr (std::is_same_v<T, uint32_t>)
-  {
-    member.typeType = MemberTypes::PRIMITIVE;
-    member.type.primitive = PrimitiveTypes::_uint32;
-  }
-  else if constexpr (std::is_same_v<T, uint64_t>)
-  {
-    member.typeType = MemberTypes::PRIMITIVE;
-    member.type.primitive = PrimitiveTypes::_uint64;
-  }
-  else if constexpr (std::is_same_v<T, int8_t>)
-  {
-    member.typeType = MemberTypes::PRIMITIVE;
-    member.type.primitive = PrimitiveTypes::_int8;
-  }
-  else if constexpr (std::is_same_v<T, int16_t>)
-  {
-    member.typeType = MemberTypes::PRIMITIVE;
-    member.type.primitive = PrimitiveTypes::_int16;
-  }
-  else if constexpr (std::is_same_v<T, int32_t>)
-  {
-    member.typeType = MemberTypes::PRIMITIVE;
-    member.type.primitive = PrimitiveTypes::_int32;
-  }
-  else if constexpr (std::is_same_v<T, int64_t>)
-  {
-    member.typeType = MemberTypes::PRIMITIVE;
-    member.type.primitive = PrimitiveTypes::_int64;
-  }
-  else if constexpr (std::is_same_v<T, const char *> || std::is_same_v<T, char *>)
-  {
-    member.typeType = MemberTypes::PRIMITIVE;
-    member.type.primitive = PrimitiveTypes::_string;
-  }
-  else
-  {
-    member.typeType = MemberTypes::CLASS;
-    member.type.structural = TypeInfo();
-  }
-
-  this->with_member(member);
-  return *this;
-}
-
+  name(name),
+  type(resolve_type<T>())
+{};
 };

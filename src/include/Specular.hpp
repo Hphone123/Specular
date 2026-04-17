@@ -1,7 +1,8 @@
 #pragma once
 
-#include "macros/Type.hpp"
+#include "Specular/Macros/ReflectedClass.hpp"
 #include "Registry/Registry.hpp"
+#include "Registry/Info/Info.hpp"
 
 namespace Specular
 {
@@ -9,17 +10,17 @@ namespace Specular
 template<typename T>
 const bool is_reflected()
 {
-  return Registry::is_reflected<T>();
+  return Registry::Types::is_reflected<T>();
 }
 template<typename T>
-TypeInfo& reflect()
+TypeInfo& reflect(const char * name = "")
 {
-  return Registry::reflect<T>();
+  return Registry::Types::reflect<T>(name);
 }
 template<typename T>
 const TypeInfo& get()
 {
-  return Registry::get<T>();
+  return Registry::Types::get<T>();
 }
 
 namespace Enums
@@ -28,17 +29,17 @@ namespace Enums
 template<typename T>
 const bool is_reflected()
 {
-  return Registry::is_reflected_enum<T>();
+  return Registry::Enums::is_reflected<T>();
 }
 template<typename T>
 EnumInfo& reflect()
 {
-  return Registry::reflect_enum<T>();
+  return Registry::Enums::reflect<T>();
 }
 template<typename T>
 const EnumInfo& get()
 {
-  return Registry::get_enum<T>();
+  return Registry::Enums::get<T>();
 }
 
 };

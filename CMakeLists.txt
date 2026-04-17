@@ -20,7 +20,8 @@ add_library(CppUtil::Array ALIAS Array)
 add_library(CppUtil::Map   ALIAS Map)
 add_library(CppUtil::Fixed ALIAS Fixed)
 
-add_library(Specular INTERFACE)
+add_library(Specular STATIC
+  src/source/Registry/Info/Info.cpp)
 add_library(Specular::Specular ALIAS Specular)
 
 set(SPECULAR_PUBLIC_HEADERS
@@ -30,20 +31,24 @@ set(SPECULAR_PUBLIC_HEADERS
   src/include/Registry/Info/EnumInfo.hpp
   src/include/Registry/Info/Info.hpp
   src/include/Registry/Info/MemberInfo.hpp
+  src/include/Registry/Info/MemberTypeInfo.hpp
   src/include/Registry/Info/PrimitiveTypes.hpp
+  src/include/Registry/Info/Reflection.hpp
   src/include/Registry/Info/TemplateArgInfo.hpp
-  src/include/Registry/Info/TypeInfo.hpp)
+  src/include/Registry/Info/TypeInfo.hpp
+  src/include/Registry/Traits/Traits.hpp
+  src/include/Specular/Macros/ReflectedClass.hpp)
 
 target_sources(Specular
-  INTERFACE
+  PUBLIC
     ${SPECULAR_PUBLIC_HEADERS})
 
 target_include_directories(Specular
-  INTERFACE
+  PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/include>)
 
 target_link_libraries(Specular
-  INTERFACE
+  PUBLIC
     CppUtil::Fixed
     CppUtil::Array
     CppUtil::Map)
